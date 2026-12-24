@@ -1,0 +1,1 @@
+{"compilerOptions":{"target":"ES2022","module":"preserve","experimentalDecorators":true,"skipLibCheck":true,"strict":true},"files":["src/main.ts"]}

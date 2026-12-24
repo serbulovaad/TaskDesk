@@ -1,0 +1,1 @@
+{"version":1,"cli":{"analytics":false},"projects":{"desk":{"projectType":"application","root":"","sourceRoot":"src","architect":{"build":{"builder":"@angular/build:application","options":{"outputPath":{"base":"../api/wwwroot","browser":""},"index":"src/index.html","browser":"src/main.ts","styles":["src/style.css"],"tsConfig":"tsconfig.json"}}}}}}

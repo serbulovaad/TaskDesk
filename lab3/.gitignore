@@ -1,0 +1,10 @@
+bin/
+obj/
+node_modules/
+.angular/
+.vs/
+wwwroot/
+tasks.json
+*.zip
+release/
+*.user

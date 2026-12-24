@@ -1,0 +1,124 @@
+<header [attr.data-version]="refresh()"><b><svg width="30" height="30" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#5842ce"/><path d="M7 16l6 6 12-13" fill="none" stroke="white" stroke-width="4"/></svg>TaskDesk</b>
+@if(user){<nav>@for(k of routes;track k){<a [routerLink]="'/'+k" [class.active]="page===k">{{titles[k]}}</a>}</nav>
+<span>{{user.admin?'Руководитель':'Сотрудник'}} · {{user.name}}</span><button (click)="pass={};passError='';passwordBox.showModal()">Сменить пароль</button><button (click)="logout()">Выйти</button>}</header>
+<router-outlet/>
+<!-- Форма смены пароля с повторным вводом нового значения. -->
+<dialog #passwordBox (close)="pass=null">
+@if(pass){
+<form #changeForm="ngForm" (ngSubmit)="passwordSubmit(passwordBox)">
+<h2>Смена пароля</h2>
+<label>Текущий пароль<input type="password" required autocomplete="current-password" name="current" [(ngModel)]="pass.current"></label>
+<label>Новый пароль<input type="password" required minlength="4" maxlength="128" autocomplete="new-password" name="replacement" [(ngModel)]="pass.replacement"></label>
+<aside>От 4 до 128 символов. После изменения потребуется войти заново.</aside>
+<label>Повторите пароль<input type="password" required autocomplete="new-password" name="repeat" [(ngModel)]="pass.repeat"></label>
+@if(pass.repeat && pass.repeat!==pass.replacement){<p>Пароли не совпадают</p>}
+@if(passError){<p>{{passError}}</p>}
+<button class="primary" [disabled]="changeForm.invalid||pass.repeat!==pass.replacement">Сохранить</button>
+<button type="button" (click)="passwordBox.close()">Отмена</button></form>}
+</dialog>
+<!-- Карточка задачи с описанием и сведениями об исполнителе. -->
+<dialog #details (close)="detail=null">
+@if(detail){
+<small>{{detail.status}} · {{detail.priority}} приоритет</small>
+<h2>{{detail.name}}</h2><div class="description">{{detail.description||'Описания пока нет'}}</div>
+<section>Проект<strong>{{name('projects',detail.projectId)}}</strong></section>
+<section>Исполнитель<strong>{{name('employees',detail.employeeId)}}</strong></section>
+<section>Срок<strong [class.late]="detail.late">{{date(detail.due)}}</strong></section>
+<button class="primary" (click)="details.close()">Закрыть</button>}
+</dialog>
+<main>
+<!-- До получения профиля отображается форма входа. -->
+@if(!user){
+<form #auth="ngForm" (ngSubmit)="enter()"><small>РАБОЧЕЕ ПРОСТРАНСТВО</small><h1>Вход в команду</h1>
+<label>Логин<input name="login" required minlength="4" [(ngModel)]="login"></label>
+<label>Пароль<input type="password" name="password" required minlength="4" [(ngModel)]="password"></label>
+<button class="primary" [disabled]="auth.invalid">Войти</button><p>{{message}}</p></form>
+} @else {
+<section><h1>{{titles[page]}}</h1>
+<!-- Создание записей и групповые операции доступны руководителю. -->
+@if(user.admin&&page!=='reports'){<nav class="actions">
+@if(page==='tasks'&&!draft){<button (click)="bulk?cancelBulk():bulk=true">{{bulk?'Отменить выбор':'Выбрать'}}</button>}
+<button class="primary" (click)="edit()">＋ Добавить</button></nav>}</section>
+@if(message){<p role="alert">{{message}}</p>}
+<!-- Сводные показатели и три отчёта со ссылками на отфильтрованные задачи. -->
+@if(page==='reports'){
+<div class="stats">
+@for(m of summary;track m.label){<a routerLink="/tasks" [queryParams]="m.params">{{m.label}}<strong>{{m.count}}</strong></a>}
+</div>
+<div class="dash">
+@for(r of reports;track r.title;let n=$index){
+<article><h2>{{r.title}}</h2>
+@for(i of r.items;track i.id){
+@if(n===2){
+<button class="overdue" (click)="show(i,details)"><strong>{{i.name}}</strong><span>{{i.value}}</span><span class="late">{{date(i.due)}}</span></button>
+}@else{
+<a class="meter" routerLink="/tasks" [queryParams]="n===0?{employee:i.id,active:1}:{project:i.id}">
+<section>{{i.name}}<strong>{{i.value}}{{n===1?'%':''}}</strong></section>
+<!-- Для готовности используется процент из API, для нагрузки — доля от максимума в списке. -->
+<div><div [style.width.%]="n===1?i.value:i.value*100/(r.items[0].value||1)"></div></div>
+@if(n===1){<aside>{{date(i.deadline)}}</aside>}</a>}
+}@empty{<aside>{{n===2?'Нет просроченных задач':'Пока нет данных'}}</aside>}</article>}
+</div>
+} @else {
+<!-- Общая форма создания и редактирования. Набор полей зависит от раздела. -->
+@if(draft){
+<form #editor="ngForm" (ngSubmit)="save()"><h2>{{draft.id?'Редактирование':'Новая запись'}}</h2>
+<label>{{page==='employees'?'Имя':'Название'}}<input required minlength="2" maxlength="80" name="name" [(ngModel)]="draft.name"></label>
+@if(page==='employees'){
+<label><input name="access" type="checkbox" [(ngModel)]="draft.access"> Разрешить вход в систему</label>
+@if(draft.access){
+<label>Логин<input name="username" required pattern="[a-zA-Z0-9._\-]{4,32}" autocomplete="off" [(ngModel)]="draft.username"></label>
+<aside>4–32 символа. Латиница, цифры, точка, дефис или подчёркивание.</aside>
+<label>Пароль<input type="password" name="newPassword" autocomplete="new-password" [required]="!draft.original||draft.original!==draft.username" minlength="4" maxlength="128" [(ngModel)]="draft.password"></label>
+<aside>Минимум 4 символа. @if(draft.original && draft.original===draft.username){Оставьте пустым, чтобы сохранить прежний пароль.}</aside>
+}}
+@if(page==='tasks'){
+<label>Описание<textarea rows="4" maxlength="3000" name="description" [(ngModel)]="draft.description"></textarea></label>
+<label>Приоритет<select name="priority" [(ngModel)]="draft.priority">@for(x of priorities;track x){<option>{{x}}</option>}</select></label>
+<label>Проект<select required name="project" [(ngModel)]="draft.projectId">@for(p of data.projects;track p.id){<option [ngValue]="p.id">{{p.name}}</option>}</select></label>
+<label>Исполнитель<select required name="employee" [(ngModel)]="draft.employeeId">@for(e of data.employees;track e.id){<option [ngValue]="e.id">{{e.name}}</option>}</select></label>
+<label>Срок<input type="date" name="due" required [(ngModel)]="draft.due"></label>
+<label>Статус<select name="status" [(ngModel)]="draft.status">@for(s of statuses;track s){<option>{{s}}</option>}</select></label>}
+@if(page==='projects'){<label>Срок проекта (необязательно)<input type="date" name="deadline" [(ngModel)]="draft.deadline"></label>}
+<button class="primary" [disabled]="editor.invalid||draft.name.trim().length<2">Сохранить</button>
+<button type="button" (click)="draft=null">Отмена</button></form>
+}
+<!-- Поиск и фильтры применяются к уже загруженным записям. -->
+<section class="tools"><input type="search" placeholder="Поиск…" [(ngModel)]="query">
+@if(page==='tasks'){<select [(ngModel)]="filter"><option value="">Все статусы</option>@for(s of statuses;track s){<option>{{s}}</option>}</select>
+<picker label="Все сотрудники" [me]="user.admin?null:user" [items]="employees" [(value)]="employee"/>
+<picker label="Все проекты" [items]="data.projects" [(value)]="project"/>
+<select aria-label="Приоритет" [(ngModel)]="priority"><option value="">Все приоритеты</option>@for(x of priorities;track x){<option>{{x}}</option>}</select>
+@if(activeOnly){<label><input type="checkbox" [(ngModel)]="activeOnly"> Активные</label>}
+<label><input type="checkbox" [(ngModel)]="late"> Просроченные</label>}
+<button (click)="cards=!cards">{{cards?'Таблица':'Карточки'}}</button></section>
+<!-- Панель массовой смены статуса и исполнителя. -->
+@if(bulk){
+<section class="bulk"><button (click)="toggleAll()">{{picked.length===rows.length?'Снять выделение':'Выбрать все'}}</button>
+<strong>Выбрано {{picked.length}}</strong>
+<select aria-label="Новый исполнитель" [(ngModel)]="batchEmployee"><option [ngValue]="0">Оставить исполнителя</option>@for(e of employees;track e.id){<option [ngValue]="e.id">{{e.name}}</option>}</select>
+<select aria-label="Новый статус" [(ngModel)]="batchStatus"><option value="">Оставить статус</option>@for(st of statuses;track st){<option>{{st}}</option>}</select>
+<button class="primary" [disabled]="!picked.length||(!batchStatus&&!batchEmployee)" (click)="applyBatch()">Применить</button></section>}
+@if(query||filter||employee||project||late||priority||activeOnly){
+<section class="counter"><span>Показано {{rows.length}} из {{data[page].length}}</span><button (click)="clearFilters()">Сбросить фильтры</button></section>}
+<!-- Вывод списка записей или сообщения о пустой выборке. -->
+@if(!rows.length){<article>Нет записей по заданным условиям</article>}
+@else{
+<div [class.grid]="cards"><table><thead><tr><th (click)="order('name')">{{page==='employees'?'Имя':'Название'}} ↕</th>
+@if(page==='tasks'){<th (click)="order('project')">Проект ↕</th><th (click)="order('employee')">Исполнитель ↕</th><th (click)="order('due')">Срок ↕</th><th (click)="order('priority')">Приоритет ↕</th><th (click)="order('status')">Статус ↕</th>}
+@if(page==='employees'){<th (click)="order('active')">Активные задачи ↕</th>}
+@if(page==='projects'){<th (click)="order('deadline')">Срок проекта ↕</th><th (click)="order('progress')">Готовность ↕</th>}
+@if(user.admin){<th>Действия</th>}</tr></thead>
+<tbody>@for(t of rows;track t.id){<tr [class.chosen]="bulk&&selected.has(t.id)"><td>@if(bulk){<input type="checkbox" [attr.aria-label]="t.name" [checked]="selected.has(t.id)" (change)="toggle(t.id)">}
+<strong>@if(page==='tasks'){<button class="title" (click)="show(t,details)">{{t.name}}</button>}@else{
+<a class="link" routerLink="/tasks" [queryParams]="page==='employees'?{employee:t.id}:{project:t.id}" title="Открыть задачи">{{t.name}}</a>}</strong></td>
+@if(page==='tasks'){
+<td><a class="link" routerLink="/tasks" [queryParams]="{project:t.projectId}">{{t.project}}</a></td><td><a class="link" routerLink="/tasks" [queryParams]="{employee:t.employeeId}">{{t.employee}}</a></td><td [class.late]="t.late">{{t.late?'Просрочено · ':''}}{{t.due.split('-').reverse().join('.')}}</td>
+<td><span class="badge" [class.high]="t.priority==='Высокий'" [class.low]="t.priority==='Низкий'">{{t.priority}}</span></td>
+<td><select [class.done]="t.done" [disabled]="!user.admin&&user.id!==t.employeeId" [ngModel]="t.status" (ngModelChange)="change(t,$event)">@for(s of statuses;track s){<option>{{s}}</option>}</select></td>}
+@if(page==='employees'){<td>{{cards?'Активных задач · ':''}}{{t.active}}</td>}
+@if(page==='projects'){<td>{{cards?'Срок · ':''}}{{date(t.deadline)}}</td><td><progress max="100" [value]="t.progress"></progress> {{t.progress}}%</td>}
+@if(user.admin){<td><button (click)="edit(t)">Изменить</button><button (click)="remove(t)">Удалить</button></td>}</tr>}</tbody></table></div>}
+}
+}
+</main><footer>TaskDesk · Управление задачами команды</footer>
